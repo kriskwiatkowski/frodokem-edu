@@ -7,9 +7,12 @@
 
 use crate::params::Params;
 use aes::Aes128;
-use aes::cipher::{BlockEncrypt, KeyInit};
 use aes::cipher::generic_array::GenericArray;
-use sha3::{Shake128, digest::{Update, ExtendableOutput, XofReader}};
+use aes::cipher::{BlockEncrypt, KeyInit};
+use sha3::{
+    Shake128,
+    digest::{ExtendableOutput, Update, XofReader},
+};
 
 // ── Matrix A generation ──────────────────────────────────────────────────────
 
@@ -47,7 +50,8 @@ pub fn gen_a_aes(seed_a: &[u8], n: usize) -> Vec<u16> {
     }
 
     // Convert LE bytes back to u16
-    a_bytes.chunks_exact(2)
+    a_bytes
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect()
 }
@@ -169,7 +173,15 @@ pub fn mul_bs(out: &mut [u16], b: &[u16], s: &[u16], n: usize, nbar: usize, logq
 /// Output:  out (NBAR×NBAR), layout out[k·NBAR + i]
 ///
 /// Used in encaps and decaps to compute V = S'·B + E''.
-pub fn mul_add_sb_plus_e(out: &mut [u16], b: &[u16], s: &[u16], e: &[u16], n: usize, nbar: usize, logq: usize) {
+pub fn mul_add_sb_plus_e(
+    out: &mut [u16],
+    b: &[u16],
+    s: &[u16],
+    e: &[u16],
+    n: usize,
+    nbar: usize,
+    logq: usize,
+) {
     let q_mask = ((1u32 << logq) - 1) as u16;
     for k in 0..nbar {
         for i in 0..nbar {

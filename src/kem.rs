@@ -4,12 +4,17 @@
 //           Implements keypair generation, encapsulation, and decapsulation
 //           for all three security levels.  This is a direct port of kem.c.
 
+use crate::matrix::{
+    frodo_add, frodo_sub, mul_add_as_plus_e, mul_add_sa_plus_e, mul_add_sb_plus_e, mul_bs,
+};
+use crate::noise::frodo_sample_n;
+use crate::pack::{frodo_key_decode, frodo_key_encode, frodo_pack, frodo_unpack};
 use crate::params::Params;
 use crate::rng::AesCtrDrbg;
-use crate::noise::frodo_sample_n;
-use crate::pack::{frodo_pack, frodo_unpack, frodo_key_encode, frodo_key_decode};
-use crate::matrix::{mul_add_as_plus_e, mul_add_sa_plus_e, mul_bs, mul_add_sb_plus_e, frodo_add, frodo_sub};
-use sha3::{Shake128, Shake256, digest::{Update, ExtendableOutput, XofReader}};
+use sha3::{
+    Shake128, Shake256,
+    digest::{ExtendableOutput, Update, XofReader},
+};
 
 /// Helper: run SHAKE-128 or SHAKE-256 depending on `params.use_shake256`.
 pub fn shake_xof(use_shake256: bool, input: &[u8], output: &mut [u8]) {
@@ -27,8 +32,11 @@ pub fn shake_xof(use_shake256: bool, input: &[u8], output: &mut [u8]) {
 /// Compare two u16 slices in constant time.
 /// Returns 0 if equal, -1 (0xFF) otherwise.
 fn ct_verify(a: &[u16], b: &[u16]) -> i8 {
-    let r = a.iter().zip(b.iter()).fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
-    let r_i16 = (-(( r >> 1) as i16)) | (-((r & 1) as i16));
+    let r = a
+        .iter()
+        .zip(b.iter())
+        .fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
+    let r_i16 = (-((r >> 1) as i16)) | (-((r & 1) as i16));
     (r_i16 >> 15) as i8
 }
 
@@ -61,18 +69,25 @@ pub fn keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDr
 
     // pk_seedA = shake(randomness_z, bytes_seed_a)
     let randomness_z = &randomness[params.crypto_bytes + params.bytes_seed_se..].to_vec();
-    shake_xof(params.use_shake256, randomness_z, &mut pk[0..params.bytes_seed_a]);
+    shake_xof(
+        params.use_shake256,
+        randomness_z,
+        &mut pk[0..params.bytes_seed_a],
+    );
 
     // Generate S and E via shake(0x5F || seedSE)
     let mut shake_input = vec![0u8; 1 + params.bytes_seed_se];
     shake_input[0] = 0x5F;
-    shake_input[1..].copy_from_slice(&randomness[params.crypto_bytes..params.crypto_bytes + params.bytes_seed_se]);
+    shake_input[1..].copy_from_slice(
+        &randomness[params.crypto_bytes..params.crypto_bytes + params.bytes_seed_se],
+    );
 
     let se_len = 2 * n * nbar * 2; // bytes for 2*N*NBAR u16 values
     let mut se_buf = vec![0u8; se_len];
     shake_xof(params.use_shake256, &shake_input, &mut se_buf);
 
-    let mut se: Vec<u16> = se_buf.chunks_exact(2)
+    let mut se: Vec<u16> = se_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
@@ -123,7 +138,9 @@ pub fn encaps(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mu
     // pkh
     shake_xof(params.use_shake256, pk, &mut g2in[0..params.bytes_pkhash]);
     // mu and salt
-    rng.randombytes(&mut g2in[params.bytes_pkhash..params.bytes_pkhash + params.bytes_mu + params.bytes_salt]);
+    rng.randombytes(
+        &mut g2in[params.bytes_pkhash..params.bytes_pkhash + params.bytes_mu + params.bytes_salt],
+    );
 
     // G2out = seedSE || k
     let mut g2out = vec![0u8; params.bytes_seed_se + params.crypto_bytes];
@@ -141,13 +158,14 @@ pub fn encaps(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mu
     let mut sp_buf = vec![0u8; sp_len * 2];
     shake_xof(params.use_shake256, &shake_input, &mut sp_buf);
 
-    let mut sp_all: Vec<u16> = sp_buf.chunks_exact(2)
+    let mut sp_all: Vec<u16> = sp_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
-    frodo_sample_n(&mut sp_all[0..n * nbar], params.cdf_table);         // Sp
+    frodo_sample_n(&mut sp_all[0..n * nbar], params.cdf_table); // Sp
     frodo_sample_n(&mut sp_all[n * nbar..2 * n * nbar], params.cdf_table); // Ep
-    frodo_sample_n(&mut sp_all[2 * n * nbar..sp_len], params.cdf_table);  // Epp
+    frodo_sample_n(&mut sp_all[2 * n * nbar..sp_len], params.cdf_table); // Epp
 
     let sp = sp_all[0..n * nbar].to_vec();
     let ep = sp_all[n * nbar..2 * n * nbar].to_vec();
@@ -216,7 +234,8 @@ pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let pk_b = &sk_pk[params.bytes_seed_a..];
 
     // Load S from sk (LE16)
-    let s_mat: Vec<u16> = sk_s_mat_bytes.chunks_exact(2)
+    let s_mat: Vec<u16> = sk_s_mat_bytes
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
@@ -240,7 +259,8 @@ pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
 
     // G2in = pkh || muprime || salt
     let salt = if params.bytes_salt > 0 {
-        ct[params.crypto_ciphertextbytes - params.bytes_salt..params.crypto_ciphertextbytes].to_vec()
+        ct[params.crypto_ciphertextbytes - params.bytes_salt..params.crypto_ciphertextbytes]
+            .to_vec()
     } else {
         vec![]
     };
@@ -268,7 +288,8 @@ pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let mut sp_buf = vec![0u8; sp_len * 2];
     shake_xof(params.use_shake256, &shake_input, &mut sp_buf);
 
-    let mut sp_all: Vec<u16> = sp_buf.chunks_exact(2)
+    let mut sp_all: Vec<u16> = sp_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 

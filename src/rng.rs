@@ -9,8 +9,8 @@
 // Used only in tests — production callers should supply their own CSPRNG.
 
 use aes::Aes256;
-use aes::cipher::{BlockEncrypt, KeyInit};
 use aes::cipher::generic_array::GenericArray;
+use aes::cipher::{BlockEncrypt, KeyInit};
 
 /// AES-256 CTR DRBG context (matches `AES256_CTR_DRBG_struct` in rng.h).
 pub struct AesCtrDrbg {
@@ -25,7 +25,11 @@ impl AesCtrDrbg {
     ///
     /// Corresponds to `randombytes_init(entropy_input, NULL, 256)` in rng.c.
     pub fn new(entropy_input: &[u8; 48]) -> Self {
-        let mut ctx = AesCtrDrbg { key: [0u8; 32], v: [0u8; 16], reseed_counter: 1 };
+        let mut ctx = AesCtrDrbg {
+            key: [0u8; 32],
+            v: [0u8; 16],
+            reseed_counter: 1,
+        };
         ctx.drbg_update(Some(entropy_input));
         ctx
     }

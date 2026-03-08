@@ -17,8 +17,8 @@
 ///        The input is overwritten by the output.
 pub fn frodo_sample_n(s: &mut [u16], cdf_table: &[u16]) {
     for x in s.iter_mut() {
-        let prnd = *x >> 1;    // drop the least significant bit
-        let sign = *x & 1;     // pick the least significant bit
+        let prnd = *x >> 1; // drop the least significant bit
+        let sign = *x & 1; // pick the least significant bit
         let mut sample: u16 = 0;
         // Constant-time comparison: add 1 if CDF_TABLE[j] < prnd, 0 otherwise.
         // Uses the fact that both CDF_TABLE[j] and prnd fit in 15 bits, so
@@ -35,4 +35,3 @@ pub fn frodo_sample_n(s: &mut [u16], cdf_table: &[u16]) {
         *x = (neg_sign ^ sample).wrapping_add(sign);
     }
 }
-

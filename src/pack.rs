@@ -72,7 +72,13 @@ pub fn frodo_unpack(out: &mut [u16], in_bytes: &[u8], lsb: usize) {
         let mut b = 0usize;
         while b < lsb {
             let nbits = (lsb - b).min(bits);
-            let mask: u8 = if nbits == 0 { 0 } else if nbits >= 8 { 0xFF } else { (1u8 << nbits) - 1 };
+            let mask: u8 = if nbits == 0 {
+                0
+            } else if nbits >= 8 {
+                0xFF
+            } else {
+                (1u8 << nbits) - 1
+            };
             let t = ((w >> bits.saturating_sub(nbits)) & mask) as u16;
             // use u32 to avoid shift-by-lsb overflow on u16
             out[i] = out[i].wrapping_add(((t as u32) << (lsb - b - nbits)) as u16);

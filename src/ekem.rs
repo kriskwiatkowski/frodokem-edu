@@ -8,16 +8,21 @@
 //             3. The seed for S/E uses CRYPTO_BYTES rather than 2·CRYPTO_BYTES.
 //           This is a direct port of ekem.c.
 
+use crate::kem::shake_xof;
+use crate::matrix::{
+    frodo_add, frodo_sub, mul_add_as_plus_e, mul_add_sa_plus_e, mul_add_sb_plus_e, mul_bs,
+};
+use crate::noise::frodo_sample_n;
+use crate::pack::{frodo_key_decode, frodo_key_encode, frodo_pack, frodo_unpack};
 use crate::params::Params;
 use crate::rng::AesCtrDrbg;
-use crate::noise::frodo_sample_n;
-use crate::pack::{frodo_pack, frodo_unpack, frodo_key_encode, frodo_key_decode};
-use crate::matrix::{mul_add_as_plus_e, mul_add_sa_plus_e, mul_bs, mul_add_sb_plus_e, frodo_add, frodo_sub};
-use crate::kem::shake_xof;
 
 /// Compare two u16 slices in constant time (0 if equal, -1 otherwise).
 fn ct_verify(a: &[u16], b: &[u16]) -> i8 {
-    let r = a.iter().zip(b.iter()).fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
+    let r = a
+        .iter()
+        .zip(b.iter())
+        .fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
     let r_i16 = (-((r >> 1) as i16)) | (-((r & 1) as i16));
     (r_i16 >> 15) as i8
 }
@@ -50,7 +55,11 @@ fn kem_keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDr
 
     // pk_seedA = shake(z, bytes_seed_a)
     let randomness_z = randomness[2 * params.crypto_bytes..].to_vec();
-    shake_xof(params.use_shake256, &randomness_z, &mut pk[0..params.bytes_seed_a]);
+    shake_xof(
+        params.use_shake256,
+        &randomness_z,
+        &mut pk[0..params.bytes_seed_a],
+    );
 
     // Generate S and E via shake(0x5F || seedSE), where seedSE = randomness[CRYPTO_BYTES..2*CRYPTO_BYTES]
     let mut shake_input = vec![0u8; 1 + params.crypto_bytes];
@@ -61,7 +70,8 @@ fn kem_keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDr
     let mut se_buf = vec![0u8; se_len];
     shake_xof(params.use_shake256, &shake_input, &mut se_buf);
 
-    let mut se: Vec<u16> = se_buf.chunks_exact(2)
+    let mut se: Vec<u16> = se_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
@@ -127,7 +137,8 @@ fn kem_enc(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mut A
     let mut sp_buf = vec![0u8; sp_len * 2];
     shake_xof(params.use_shake256, &shake_input, &mut sp_buf);
 
-    let mut sp_all: Vec<u16> = sp_buf.chunks_exact(2)
+    let mut sp_all: Vec<u16> = sp_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
@@ -171,7 +182,14 @@ fn kem_enc(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mut A
 ///          `ss`                          (CRYPTO_BYTES bytes)
 ///          `pk`  = seed_A ‖ B            (BYTES_SEED_A + (LOGQ·N·NBAR)/8 bytes)
 ///          `sk`  = s ‖ pk ‖ S ‖ H(pk)   (CRYPTO_BYTES + |pk| + 2·N·NBAR + BYTES_PKHASH bytes)
-pub fn keypair_enc(ct: &mut [u8], ss: &mut [u8], pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDrbg) {
+pub fn keypair_enc(
+    ct: &mut [u8],
+    ss: &mut [u8],
+    pk: &mut [u8],
+    sk: &mut [u8],
+    params: &Params,
+    rng: &mut AesCtrDrbg,
+) {
     kem_keypair(pk, sk, params, rng);
     kem_enc(ct, ss, pk, params, rng);
 }
@@ -201,7 +219,8 @@ pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let pk_seed_a = &sk_pk[0..params.bytes_seed_a];
     let pk_b = &sk_pk[params.bytes_seed_a..];
 
-    let s_mat: Vec<u16> = sk_s_mat_bytes.chunks_exact(2)
+    let s_mat: Vec<u16> = sk_s_mat_bytes
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 
@@ -239,7 +258,8 @@ pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let mut sp_buf = vec![0u8; sp_len * 2];
     shake_xof(params.use_shake256, &shake_input, &mut sp_buf);
 
-    let mut sp_all: Vec<u16> = sp_buf.chunks_exact(2)
+    let mut sp_all: Vec<u16> = sp_buf
+        .chunks_exact(2)
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect();
 

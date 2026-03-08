@@ -1,11 +1,12 @@
-use frodo_kem::rng::AesCtrDrbg;
-use frodo_kem::params::Params;
-use frodo_kem::{
-    FRODO640_AES, FRODO640_SHAKE, FRODO976_AES, FRODO976_SHAKE, FRODO1344_AES, FRODO1344_SHAKE,
-    EFRODO640_AES, EFRODO640_SHAKE, EFRODO976_AES, EFRODO976_SHAKE, EFRODO1344_AES, EFRODO1344_SHAKE,
-};
-use frodo_kem::kem;
 use frodo_kem::ekem;
+use frodo_kem::kem;
+use frodo_kem::params::Params;
+use frodo_kem::rng::AesCtrDrbg;
+use frodo_kem::{
+    EFRODO640_AES, EFRODO640_SHAKE, EFRODO976_AES, EFRODO976_SHAKE, EFRODO1344_AES,
+    EFRODO1344_SHAKE, FRODO640_AES, FRODO640_SHAKE, FRODO976_AES, FRODO976_SHAKE, FRODO1344_AES,
+    FRODO1344_SHAKE,
+};
 
 #[derive(Debug)]
 struct KatEntry {
@@ -24,8 +25,8 @@ fn parse_hex(s: &str) -> Vec<u8> {
 }
 
 fn parse_kat_file(path: &str, max_entries: usize) -> Vec<KatEntry> {
-    let content = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {}", path, e));
+    let content =
+        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("Failed to read {}: {}", path, e));
 
     let mut entries = Vec::new();
     let mut seed = None;
@@ -40,7 +41,13 @@ fn parse_kat_file(path: &str, max_entries: usize) -> Vec<KatEntry> {
             if let (Some(s), Some(p), Some(k), Some(c), Some(ss_val)) =
                 (seed.take(), pk.take(), sk.take(), ct.take(), ss.take())
             {
-                entries.push(KatEntry { seed: s, pk: p, sk: k, ct: c, ss: ss_val });
+                entries.push(KatEntry {
+                    seed: s,
+                    pk: p,
+                    sk: k,
+                    ct: c,
+                    ss: ss_val,
+                });
                 if entries.len() >= max_entries {
                     break;
                 }
@@ -67,7 +74,13 @@ fn parse_kat_file(path: &str, max_entries: usize) -> Vec<KatEntry> {
         (seed.take(), pk.take(), sk.take(), ct.take(), ss.take())
     {
         if entries.len() < max_entries {
-            entries.push(KatEntry { seed: s, pk: p, sk: k, ct: c, ss: ss_val });
+            entries.push(KatEntry {
+                seed: s,
+                pk: p,
+                sk: k,
+                ct: c,
+                ss: ss_val,
+            });
         }
     }
     entries
@@ -92,12 +105,20 @@ fn run_frodo_kat(path: &str, params: &Params, max: usize) {
         kem::encaps(&mut ct, &mut ss_enc, &pk, params, &mut rng);
 
         assert_eq!(ct, entry.ct, "KAT[{}] ct mismatch in {}", idx, path);
-        assert_eq!(ss_enc, entry.ss, "KAT[{}] ss (encaps) mismatch in {}", idx, path);
+        assert_eq!(
+            ss_enc, entry.ss,
+            "KAT[{}] ss (encaps) mismatch in {}",
+            idx, path
+        );
 
         let mut ss_dec = vec![0u8; params.crypto_bytes];
         kem::decaps(&mut ss_dec, &ct, &sk, params);
 
-        assert_eq!(ss_dec, entry.ss, "KAT[{}] ss (decaps) mismatch in {}", idx, path);
+        assert_eq!(
+            ss_dec, entry.ss,
+            "KAT[{}] ss (decaps) mismatch in {}",
+            idx, path
+        );
     }
 }
 
@@ -117,12 +138,20 @@ fn run_efrodo_kat(path: &str, params: &Params, max: usize) {
         assert_eq!(pk, entry.pk, "KAT[{}] pk mismatch in {}", idx, path);
         assert_eq!(sk, entry.sk, "KAT[{}] sk mismatch in {}", idx, path);
         assert_eq!(ct, entry.ct, "KAT[{}] ct mismatch in {}", idx, path);
-        assert_eq!(ss_enc, entry.ss, "KAT[{}] ss (keypair_enc) mismatch in {}", idx, path);
+        assert_eq!(
+            ss_enc, entry.ss,
+            "KAT[{}] ss (keypair_enc) mismatch in {}",
+            idx, path
+        );
 
         let mut ss_dec = vec![0u8; params.crypto_bytes];
         ekem::decaps(&mut ss_dec, &ct, &sk, params);
 
-        assert_eq!(ss_dec, entry.ss, "KAT[{}] ss (decaps) mismatch in {}", idx, path);
+        assert_eq!(
+            ss_dec, entry.ss,
+            "KAT[{}] ss (decaps) mismatch in {}",
+            idx, path
+        );
     }
 }
 
@@ -132,60 +161,108 @@ const MAX_ENTRIES: usize = 5;
 
 #[test]
 fn kat_frodo640_aes() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_19888.rsp", KAT_DIR_FRODO), &FRODO640_AES, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_19888.rsp", KAT_DIR_FRODO),
+        &FRODO640_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_frodo640_shake() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_19888_shake.rsp", KAT_DIR_FRODO), &FRODO640_SHAKE, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_19888_shake.rsp", KAT_DIR_FRODO),
+        &FRODO640_SHAKE,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_frodo976_aes() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_31296.rsp", KAT_DIR_FRODO), &FRODO976_AES, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_31296.rsp", KAT_DIR_FRODO),
+        &FRODO976_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_frodo976_shake() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_31296_shake.rsp", KAT_DIR_FRODO), &FRODO976_SHAKE, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_31296_shake.rsp", KAT_DIR_FRODO),
+        &FRODO976_SHAKE,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_frodo1344_aes() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_43088.rsp", KAT_DIR_FRODO), &FRODO1344_AES, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_43088.rsp", KAT_DIR_FRODO),
+        &FRODO1344_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_frodo1344_shake() {
-    run_frodo_kat(&format!("{}/PQCkemKAT_43088_shake.rsp", KAT_DIR_FRODO), &FRODO1344_SHAKE, MAX_ENTRIES);
+    run_frodo_kat(
+        &format!("{}/PQCkemKAT_43088_shake.rsp", KAT_DIR_FRODO),
+        &FRODO1344_SHAKE,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo640_aes() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_19888.rsp", KAT_DIR_EFRODO), &EFRODO640_AES, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_19888.rsp", KAT_DIR_EFRODO),
+        &EFRODO640_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo640_shake() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_19888_shake.rsp", KAT_DIR_EFRODO), &EFRODO640_SHAKE, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_19888_shake.rsp", KAT_DIR_EFRODO),
+        &EFRODO640_SHAKE,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo976_aes() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_31296.rsp", KAT_DIR_EFRODO), &EFRODO976_AES, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_31296.rsp", KAT_DIR_EFRODO),
+        &EFRODO976_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo976_shake() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_31296_shake.rsp", KAT_DIR_EFRODO), &EFRODO976_SHAKE, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_31296_shake.rsp", KAT_DIR_EFRODO),
+        &EFRODO976_SHAKE,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo1344_aes() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_43088.rsp", KAT_DIR_EFRODO), &EFRODO1344_AES, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_43088.rsp", KAT_DIR_EFRODO),
+        &EFRODO1344_AES,
+        MAX_ENTRIES,
+    );
 }
 
 #[test]
 fn kat_efrodo1344_shake() {
-    run_efrodo_kat(&format!("{}/PQCkemKAT_43088_shake.rsp", KAT_DIR_EFRODO), &EFRODO1344_SHAKE, MAX_ENTRIES);
+    run_efrodo_kat(
+        &format!("{}/PQCkemKAT_43088_shake.rsp", KAT_DIR_EFRODO),
+        &EFRODO1344_SHAKE,
+        MAX_ENTRIES,
+    );
 }
