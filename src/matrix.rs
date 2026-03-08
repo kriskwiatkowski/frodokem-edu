@@ -1,9 +1,24 @@
+// FrodoKEM: Learning with Errors Key Encapsulation
+//
+// Abstract: matrix arithmetic functions used by the KEM.
+//           Provides two methods for generating the public matrix A on-the-fly
+//           (AES-128 ECB or SHAKE-128) and the four multiply-accumulate
+//           operations needed by keygen, encaps, and decaps.
+
 use crate::params::Params;
 use aes::Aes128;
 use aes::cipher::{BlockEncrypt, KeyInit};
 use aes::cipher::generic_array::GenericArray;
 use sha3::{Shake128, digest::{Update, ExtendableOutput, XofReader}};
 
+// ── Matrix A generation ──────────────────────────────────────────────────────
+
+/// Generate the N×N public matrix A using AES-128 ECB (the "AES" variant).
+///
+/// Each 8-column stripe of row i is seeded by placing LE16(i) at byte 0
+/// and LE16(j) at byte 2 of a 16-byte block (all other bytes are 0), then
+/// encrypting the whole N×N·2-byte buffer in-place with key = seed_A.
+/// This matches the reference C implementation in frodo_macrify_reference.c.
 pub fn gen_a_aes(seed_a: &[u8], n: usize) -> Vec<u16> {
     let stripe_step = 8usize;
     // Allocate buffer as u16 LE values (2 bytes each)
@@ -37,6 +52,13 @@ pub fn gen_a_aes(seed_a: &[u8], n: usize) -> Vec<u16> {
         .collect()
 }
 
+/// Generate the N×N public matrix A using SHAKE-128 (the "SHAKE" variant).
+///
+/// Row i is generated as:
+///   A[i, 0..N] = SHAKE-128(LE16(i) || seed_A)[0 .. 2·N]
+/// The two-byte little-endian row index is prepended to seed_A before hashing.
+/// Note: matrix A always uses SHAKE-128 regardless of whether the KEM uses
+/// SHAKE-128 or SHAKE-256 for other operations.
 pub fn gen_a_shake(seed_a: &[u8], n: usize) -> Vec<u16> {
     let mut a = vec![0u16; n * n];
     let mut seed_sep = vec![0u8; 2 + seed_a.len()];
@@ -67,10 +89,15 @@ fn gen_a(seed_a: &[u8], params: &Params) -> Vec<u16> {
     }
 }
 
-/// B = A*S^T + E  (N×NBAR output)
-/// s layout: s[k*n + j], k in 0..nbar, j in 0..n
-/// e layout: e[i*nbar + k], i in 0..n, k in 0..nbar
-/// out layout: out[i*nbar + k]
+// ── Multiply-accumulate operations ──────────────────────────────────────────
+
+/// Generate-and-multiply: generate matrix A (N×N) row-wise, multiply by s
+/// on the right.
+///
+/// Inputs:  s (N×NBAR), e (N×NBAR)  — both use row-major layout s[k·N + j]
+/// Output:  out = A·S + E  (N×NBAR), layout out[i·NBAR + k]
+///
+/// Used in keygen to compute the public matrix B = A·S + E.
 pub fn mul_add_as_plus_e(out: &mut [u16], s: &[u16], e: &[u16], seed_a: &[u8], params: &Params) {
     let n = params.n;
     let nbar = params.nbar;
@@ -89,10 +116,13 @@ pub fn mul_add_as_plus_e(out: &mut [u16], s: &[u16], e: &[u16], seed_a: &[u8], p
     }
 }
 
-/// Bp = S*A + E  (NBAR×N output)
-/// s layout: s[k*n + j], k in 0..nbar, j in 0..n
-/// e layout: e[k*n + i], k in 0..nbar, i in 0..n
-/// out layout: out[k*n + i]
+/// Generate-and-multiply: generate matrix A (N×N) column-wise, multiply by
+/// s' on the left.
+///
+/// Inputs:  s (NBAR×N), e (NBAR×N)  — layout s[k·N + j]
+/// Output:  out = S'·A + E'  (NBAR×N), layout out[k·N + i]
+///
+/// Used in encaps and decaps to compute Bp = S'·A + E'.
 pub fn mul_add_sa_plus_e(out: &mut [u16], s: &[u16], e: &[u16], seed_a: &[u8], params: &Params) {
     let n = params.n;
     let nbar = params.nbar;
@@ -111,9 +141,13 @@ pub fn mul_add_sa_plus_e(out: &mut [u16], s: &[u16], e: &[u16], seed_a: &[u8], p
     }
 }
 
-/// W = B*S^T  (NBAR×NBAR output)
-/// b layout: b[i*n + k], i in 0..nbar, k in 0..n
-/// s layout: s[j*n + k], j in 0..nbar, k in 0..n
+/// Multiply by s on the right: out = B·S  (mod q)
+///
+/// Inputs:  b (NBAR×N, layout b[i·N + k]),
+///          s (N×NBAR stored as NBAR×N, layout s[j·N + k])
+/// Output:  out (NBAR×NBAR), layout out[i·NBAR + j]
+///
+/// Used in decaps to compute W = C − B·S.
 pub fn mul_bs(out: &mut [u16], b: &[u16], s: &[u16], n: usize, nbar: usize, logq: usize) {
     let q_mask = ((1u32 << logq) - 1) as u16;
     for i in 0..nbar {
@@ -127,10 +161,14 @@ pub fn mul_bs(out: &mut [u16], b: &[u16], s: &[u16], n: usize, nbar: usize, logq
     }
 }
 
-/// V = S*B + E  (NBAR×NBAR output)
-/// s layout: s[k*n + j], k in 0..nbar, j in 0..n
-/// b layout: b[j*nbar + i], j in 0..n, i in 0..nbar
-/// e layout: e[k*nbar + i], k in 0..nbar, i in 0..nbar
+/// Multiply by s on the left and add error: out = S·B + E  (mod q)
+///
+/// Inputs:  b (N×NBAR, layout b[j·NBAR + i]),
+///          s (NBAR×N, layout s[k·N + j]),
+///          e (NBAR×NBAR, layout e[k·NBAR + i])
+/// Output:  out (NBAR×NBAR), layout out[k·NBAR + i]
+///
+/// Used in encaps and decaps to compute V = S'·B + E''.
 pub fn mul_add_sb_plus_e(out: &mut [u16], b: &[u16], s: &[u16], e: &[u16], n: usize, nbar: usize, logq: usize) {
     let q_mask = ((1u32 << logq) - 1) as u16;
     for k in 0..nbar {
@@ -145,6 +183,7 @@ pub fn mul_add_sb_plus_e(out: &mut [u16], b: &[u16], s: &[u16], e: &[u16], n: us
     }
 }
 
+/// Add two NBAR×NBAR matrices modulo q: out = a + b  (mod q)
 pub fn frodo_add(out: &mut [u16], a: &[u16], b: &[u16], logq: usize) {
     let q_mask = ((1u32 << logq) - 1) as u16;
     for i in 0..out.len() {
@@ -152,6 +191,7 @@ pub fn frodo_add(out: &mut [u16], a: &[u16], b: &[u16], logq: usize) {
     }
 }
 
+/// Subtract two NBAR×NBAR matrices modulo q: out = a − b  (mod q)
 pub fn frodo_sub(out: &mut [u16], a: &[u16], b: &[u16], logq: usize) {
     let q_mask = ((1u32 << logq) - 1) as u16;
     for i in 0..out.len() {

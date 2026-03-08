@@ -1,3 +1,9 @@
+// FrodoKEM: Learning with Errors Key Encapsulation
+//
+// Abstract: Key Encapsulation Mechanism (KEM) based on Frodo.
+//           Implements keypair generation, encapsulation, and decapsulation
+//           for all three security levels.  This is a direct port of kem.c.
+
 use crate::params::Params;
 use crate::rng::AesCtrDrbg;
 use crate::noise::frodo_sample_n;
@@ -5,6 +11,7 @@ use crate::pack::{frodo_pack, frodo_unpack, frodo_key_encode, frodo_key_decode};
 use crate::matrix::{mul_add_as_plus_e, mul_add_sa_plus_e, mul_bs, mul_add_sb_plus_e, frodo_add, frodo_sub};
 use sha3::{Shake128, Shake256, digest::{Update, ExtendableOutput, XofReader}};
 
+/// Helper: run SHAKE-128 or SHAKE-256 depending on `params.use_shake256`.
 pub fn shake_xof(use_shake256: bool, input: &[u8], output: &mut [u8]) {
     if use_shake256 {
         let mut h = Shake256::default();
@@ -17,12 +24,16 @@ pub fn shake_xof(use_shake256: bool, input: &[u8], output: &mut [u8]) {
     }
 }
 
+/// Compare two u16 slices in constant time.
+/// Returns 0 if equal, -1 (0xFF) otherwise.
 fn ct_verify(a: &[u16], b: &[u16]) -> i8 {
     let r = a.iter().zip(b.iter()).fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
     let r_i16 = (-(( r >> 1) as i16)) | (-((r & 1) as i16));
     (r_i16 >> 15) as i8
 }
 
+/// Select one of two byte slices in constant time.
+/// If selector == 0 load r ← a; if selector == -1 (0xFF) load r ← b.
 fn ct_select(r: &mut [u8], a: &[u8], b: &[u8], selector: i8) {
     let sel = selector as u8;
     for i in 0..r.len() {
@@ -30,6 +41,11 @@ fn ct_select(r: &mut [u8], a: &[u8], b: &[u8], selector: i8) {
     }
 }
 
+/// FrodoKEM's key generation.
+///
+/// Outputs:
+///   `pk` = seed_A ‖ B           (BYTES_SEED_A + (LOGQ·N·NBAR)/8 bytes)
+///   `sk` = s ‖ pk ‖ S ‖ H(pk)  (CRYPTO_BYTES + |pk| + 2·N·NBAR + BYTES_PKHASH bytes)
 pub fn keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDrbg) {
     let n = params.n;
     let nbar = params.nbar;
@@ -89,6 +105,11 @@ pub fn keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDr
     sk[sk_offset_pkh..sk_offset_pkh + params.bytes_pkhash].copy_from_slice(&pkh);
 }
 
+/// FrodoKEM's key encapsulation.
+///
+/// Input:   `pk` = seed_A ‖ B
+/// Outputs: `ct` = C1 ‖ C2 ‖ salt  ((LOGQ·N·NBAR)/8 + (LOGQ·NBAR·NBAR)/8 + BYTES_SALT bytes)
+///          `ss`                    (CRYPTO_BYTES bytes)
 pub fn encaps(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mut AesCtrDrbg) {
     let n = params.n;
     let nbar = params.nbar;
@@ -169,6 +190,14 @@ pub fn encaps(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mu
     shake_xof(params.use_shake256, &fin, ss);
 }
 
+/// FrodoKEM's key decapsulation.
+///
+/// Inputs:  `ct` = C1 ‖ C2 ‖ salt
+///          `sk` = s ‖ pk ‖ S ‖ H(pk)
+/// Output:  `ss` (CRYPTO_BYTES bytes)
+///
+/// Implicitly rejects (outputs a pseudorandom ss derived from s rather than
+/// the encapsulator's k) if the ciphertext does not verify — constant-time.
 pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let n = params.n;
     let nbar = params.nbar;

@@ -1,3 +1,13 @@
+// FrodoKEM: Learning with Errors Key Encapsulation
+//
+// Abstract: Ephemeral Key Encapsulation Mechanism (KEM) based on Frodo.
+//           eFrodoKEM differs from FrodoKEM in three ways:
+//             1. Key generation and encapsulation are combined into a single
+//                call (`keypair_enc`) — keys must not be reused.
+//             2. No salt is appended to the ciphertext.
+//             3. The seed for S/E uses CRYPTO_BYTES rather than 2·CRYPTO_BYTES.
+//           This is a direct port of ekem.c.
+
 use crate::params::Params;
 use crate::rng::AesCtrDrbg;
 use crate::noise::frodo_sample_n;
@@ -5,12 +15,14 @@ use crate::pack::{frodo_pack, frodo_unpack, frodo_key_encode, frodo_key_decode};
 use crate::matrix::{mul_add_as_plus_e, mul_add_sa_plus_e, mul_bs, mul_add_sb_plus_e, frodo_add, frodo_sub};
 use crate::kem::shake_xof;
 
+/// Compare two u16 slices in constant time (0 if equal, -1 otherwise).
 fn ct_verify(a: &[u16], b: &[u16]) -> i8 {
     let r = a.iter().zip(b.iter()).fold(0u16, |acc, (&x, &y)| acc | (x ^ y));
     let r_i16 = (-((r >> 1) as i16)) | (-((r & 1) as i16));
     (r_i16 >> 15) as i8
 }
 
+/// Select one of two byte slices in constant time (selector 0 → a, -1 → b).
 fn ct_select(r: &mut [u8], a: &[u8], b: &[u8], selector: i8) {
     let sel = selector as u8;
     for i in 0..r.len() {
@@ -18,6 +30,10 @@ fn ct_select(r: &mut [u8], a: &[u8], b: &[u8], selector: i8) {
     }
 }
 
+/// eFrodoKEM internal key generation (not exposed; called from `keypair_enc`).
+///
+/// Randomness consumed: 2·CRYPTO_BYTES + BYTES_SEED_A  (vs. CRYPTO_BYTES +
+/// BYTES_SEED_SE + BYTES_SEED_A in FrodoKEM, where BYTES_SEED_SE = 2·CRYPTO_BYTES).
 fn kem_keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDrbg) {
     let n = params.n;
     let nbar = params.nbar;
@@ -76,6 +92,12 @@ fn kem_keypair(pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDr
     sk[sk_offset_pkh..sk_offset_pkh + params.bytes_pkhash].copy_from_slice(&pkh);
 }
 
+/// eFrodoKEM internal encapsulation (not exposed; called from `keypair_enc`).
+///
+/// Key differences from FrodoKEM encaps:
+///   - G2in = H(pk) ‖ mu  (no salt)
+///   - G2out is 2·CRYPTO_BYTES  (seedSE ‖ k, each CRYPTO_BYTES)
+///   - shake_input_seedSE length is 1 + CRYPTO_BYTES
 fn kem_enc(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mut AesCtrDrbg) {
     let n = params.n;
     let nbar = params.nbar;
@@ -143,11 +165,25 @@ fn kem_enc(ct: &mut [u8], ss: &mut [u8], pk: &[u8], params: &Params, rng: &mut A
     shake_xof(params.use_shake256, &fin, ss);
 }
 
+/// eFrodoKEM's ephemeral key generation and encapsulation (combined).
+///
+/// Outputs: `ct`  = C1 ‖ C2              ((LOGQ·N·NBAR)/8 + (LOGQ·NBAR·NBAR)/8 bytes)
+///          `ss`                          (CRYPTO_BYTES bytes)
+///          `pk`  = seed_A ‖ B            (BYTES_SEED_A + (LOGQ·N·NBAR)/8 bytes)
+///          `sk`  = s ‖ pk ‖ S ‖ H(pk)   (CRYPTO_BYTES + |pk| + 2·N·NBAR + BYTES_PKHASH bytes)
 pub fn keypair_enc(ct: &mut [u8], ss: &mut [u8], pk: &mut [u8], sk: &mut [u8], params: &Params, rng: &mut AesCtrDrbg) {
     kem_keypair(pk, sk, params, rng);
     kem_enc(ct, ss, pk, params, rng);
 }
 
+/// eFrodoKEM's key decapsulation.
+///
+/// Inputs:  `ct` = C1 ‖ C2
+///          `sk` = s ‖ pk ‖ S ‖ H(pk)
+/// Output:  `ss` (CRYPTO_BYTES bytes)
+///
+/// Constant-time implicit rejection: if the re-encapsulation does not match,
+/// ss is derived from the secret value s instead of k'.
 pub fn decaps(ss: &mut [u8], ct: &[u8], sk: &[u8], params: &Params) {
     let n = params.n;
     let nbar = params.nbar;

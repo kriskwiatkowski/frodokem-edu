@@ -1,5 +1,16 @@
+// FrodoKEM: Learning with Errors Key Encapsulation
+//
+// Abstract: packing/unpacking and key encoding/decoding functions.
+//           These are direct ports of frodo_pack, frodo_unpack,
+//           frodo_key_encode and frodo_key_decode from util.c.
+
 use crate::params::Params;
 
+/// Pack the input u16 vector into a byte vector, copying `lsb` bits from
+/// each input element.
+///
+/// If `in_vals.len() * lsb / 8 > out.len()`, only `out.len() * 8` bits are
+/// copied.  This is the inverse of `frodo_unpack`.
 pub fn frodo_pack(out: &mut [u8], in_vals: &[u16], lsb: usize) {
     let outlen = out.len();
     let inlen = in_vals.len();
@@ -40,6 +51,11 @@ pub fn frodo_pack(out: &mut [u8], in_vals: &[u16], lsb: usize) {
     }
 }
 
+/// Unpack the input byte vector into a u16 vector, copying `lsb` bits for
+/// each output element.
+///
+/// `out.len()` must be at least `ceil(in_bytes.len() * 8 / lsb)`.
+/// This is the inverse of `frodo_pack`.
 pub fn frodo_unpack(out: &mut [u16], in_bytes: &[u8], lsb: usize) {
     let outlen = out.len();
     let inlen = in_bytes.len();
@@ -79,6 +95,12 @@ pub fn frodo_unpack(out: &mut [u16], in_bytes: &[u8], lsb: usize) {
     }
 }
 
+/// Encode `params.bytes_mu` bytes of plaintext `in_bytes` into
+/// NBAR×NBAR u16 coefficients for use as matrix C = V + encode(mu).
+///
+/// Each group of `extracted_bits` input bits is placed in the
+/// `extracted_bits` most-significant bits of the corresponding modulus
+/// position (i.e. shifted left by `logq - extracted_bits`).
 pub fn frodo_key_encode(out: &mut [u16], in_bytes: &[u8], params: &Params) {
     let nwords = (params.nbar * params.nbar) / 8;
     let extracted_bits = params.extracted_bits;
@@ -97,6 +119,10 @@ pub fn frodo_key_encode(out: &mut [u16], in_bytes: &[u8], params: &Params) {
     }
 }
 
+/// Decode NBAR×NBAR u16 coefficients back to `params.bytes_mu` bytes.
+///
+/// Each coefficient is rounded to the nearest `extracted_bits`-bit value:
+///   temp = floor(in[i] · 2^{-logq+extracted_bits} + 0.5)
 pub fn frodo_key_decode(out_bytes: &mut [u8], in_vals: &[u16], params: &Params) {
     let nwords = (params.nbar * params.nbar) / 8;
     let extracted_bits = params.extracted_bits;
