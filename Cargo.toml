@@ -1,0 +1,12 @@
+[package]
+name = "frodo-kem"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sha3 = "0.10"
+aes = "0.8"
+cipher = "0.4"
+
+[dev-dependencies]
+hex = "0.4"
