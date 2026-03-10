@@ -3,9 +3,9 @@ use frodo_kem::kem;
 use frodo_kem::params::Params;
 use frodo_kem::rng::AesCtrDrbg;
 use frodo_kem::{
-    EFRODO640_AES, EFRODO640_SHAKE, EFRODO976_AES, EFRODO976_SHAKE, EFRODO1344_AES,
-    EFRODO1344_SHAKE, FRODO640_AES, FRODO640_SHAKE, FRODO976_AES, FRODO976_SHAKE, FRODO1344_AES,
-    FRODO1344_SHAKE,
+    EFRODO1344_AES, EFRODO1344_SHAKE, EFRODO640_AES, EFRODO640_SHAKE, EFRODO976_AES,
+    EFRODO976_SHAKE, FRODO1344_AES, FRODO1344_SHAKE, FRODO640_AES, FRODO640_SHAKE, FRODO976_AES,
+    FRODO976_SHAKE,
 };
 
 #[derive(Debug)]
@@ -155,8 +155,8 @@ fn run_efrodo_kat(path: &str, params: &Params, max: usize) {
     }
 }
 
-const KAT_DIR_FRODO: &str = "/home/kris/repos/ams/frodo/PQCrypto-LWEKE/FrodoKEM/KAT";
-const KAT_DIR_EFRODO: &str = "/home/kris/repos/ams/frodo/PQCrypto-LWEKE/eFrodoKEM/KAT";
+const KAT_DIR_FRODO: &str = "test/KAT";
+const KAT_DIR_EFRODO: &str = "test/KAT";
 const MAX_ENTRIES: usize = 5;
 
 #[test]
