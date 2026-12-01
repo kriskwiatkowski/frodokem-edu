@@ -1,4 +1,4 @@
-# Minimal Rust implementation of ML-DSA
+# Minimal Rust implementation of FrodoKEM
 
 A very small but complete implementation of FrodoKEM.
 
