@@ -155,8 +155,8 @@ fn run_efrodo_kat(path: &str, params: &Params, max: usize) {
     }
 }
 
-const KAT_DIR_FRODO: &str = "test/KAT";
-const KAT_DIR_EFRODO: &str = "test/KAT";
+const KAT_DIR_FRODO: &str = "tests/KAT/FrodoKEM";
+const KAT_DIR_EFRODO: &str = "tests/KAT/eFrodoKEM";
 const MAX_ENTRIES: usize = 5;
 
 #[test]
